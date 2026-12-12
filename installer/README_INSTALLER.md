@@ -1,166 +1,172 @@
-# ইনস্টলার তৈরি ও ব্যবহার (Inno Setup)
+# Building and using the installer (Inno Setup)
 
-লক্ষ্য: **একটি `.exe` ইনস্টলার** — ডাবল-ক্লিক করলে অন্য যেকোনো সফটওয়্যারের মতো
-Wizard খুলবে, Install চাপলে অ্যাপ ইনস্টল হবে, Start Menu/Desktop-এ শর্টকাট
-তৈরি হবে, এবং Add/Remove Programs থেকে ঠিকমতো আনইনস্টলও হবে।
+Goal: **a single `.exe` installer**. Double-clicking it opens a normal wizard,
+installs the app, creates Start Menu and Desktop shortcuts, and uninstalls
+cleanly from Add/Remove Programs.
 
 ---
 
-## ০. এক নজরে ফ্লো
+## 1. The build flow at a glance
 
 ```
 devil_purge.py  +  dp/
         │  PyInstaller (installer/devil_purge.spec)
         ▼
-   dist/DevilPurge.exe            ← কনসোল-হীন, একক ফাইল, আইকন সহ
+   dist/DevilPurge.exe            console-free, single file, with the icon
         │  Inno Setup (installer/devil_purge.iss)
         ▼
-installer/output/DevilPurge-Setup-2.1.7.exe   ← বিতরণযোগ্য ইনস্টলার
+installer/output/DevilPurge-Setup-2.2.4.exe   the distributable installer
 ```
 
 ---
 
-## ১. যা লাগবে
+## 2. Requirements
 
-| জিনিস | ভার্সন | নোট |
+| Item | Version | Note |
 |---|---|---|
-| Python | 3.10+ | python.org থেকে, **"Add python.exe to PATH"** টিক দিয়ে |
-| PyInstaller | সর্বশেষ | বিল্ড স্ক্রিপ্ট নিজেই ইনস্টল করে |
-| Pillow | সর্বশেষ | আইকন/wallpaper-এর জন্য (স্ক্রিপ্ট ইনস্টল করে) |
-| **Inno Setup** | **6.0 বা তার বেশি** | https://jrsoftware.org/isdl.php — আপনার PC-তে আছে |
+| Python | 3.10+ | from python.org, tick **"Add python.exe to PATH"** |
+| PyInstaller | latest | installed by the build script |
+| Pillow | latest | for icons and wallpaper (installed by the script) |
+| **Inno Setup** | **6.0 or newer** | https://jrsoftware.org/isdl.php |
 
-> ইনস্টল করার সময় Inno Setup-এ **"Install Inno Setup Preprocessor"** টিক থাকলে ভালো
-> (আমাদের স্ক্রিপ্টে `#define` ব্যবহার হয়েছে)।
+> If the Inno Setup installer offers **"Install Inno Setup Preprocessor"**,
+> leave it ticked — the script uses `#define`.
 
 ---
 
-## ২. এক ধাপে বিল্ড (সবচেয়ে সহজ)
+## 3. One-step build (easiest)
 
-`installer\build_installer.bat`-এ **ডাবল-ক্লিক** করুন। অথবা PowerShell-এ:
+Double-click **`installer\build_installer.bat`**, or from PowerShell:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File installer\build_installer.ps1
 ```
 
-স্ক্রিপ্টটি চারটি ধাপ করবে, প্রতিটি ব্যর্থতায় স্পষ্ট মেসেজ দিয়ে থামবে:
-1. Python ও ইন্টারপ্রেটার যাচাই
-2. `pyinstaller` + `pillow` ইনস্টল
-3. `dist\DevilPurge.exe` বিল্ড
-4. `iscc` দিয়ে `installer\output\DevilPurge-Setup-2.1.7.exe` তৈরি
+The script runs four steps and stops with a clear message on any failure:
+
+1. verify Python and the interpreter
+2. install `pyinstaller` and `pillow`
+3. build `dist\DevilPurge.exe`
+4. compile `installer\output\DevilPurge-Setup-2.2.4.exe` with `iscc`
 
 ---
 
-## ৩. হাতে হাতে বিল্ড (নিয়ন্ত্রণ চাইলে)
+## 4. Manual build (when you want control)
 
 ```powershell
-# প্রজেক্ট রুটে
+# from the project root
 pip install pyinstaller pillow
 pyinstaller --noconfirm --clean installer\devil_purge.spec
 
-# ইনস্টলার স্ক্রিপ্ট যাচাই (Windows ছাড়াই চলে, Python দিয়ে)
+# validate the installer script (runs on any OS)
 python installer\check_iss.py
 
-# ইনস্টলার কম্পাইল
+# compile the installer
 "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\devil_purge.iss
 ```
 
-আউটপুট: `installer\output\DevilPurge-Setup-2.1.7.exe`
+Output: `installer\output\DevilPurge-Setup-2.2.4.exe`
 
 ---
 
-## ৪. ইনস্টলার কী করে
+## 5. What the installer does
 
-| কাজ | বিস্তারিত |
+| Action | Detail |
 |---|---|
-| ফাইল কপি | `{autopf}\Devil Purge\` (ডিফল্ট: `C:\Program Files\Devil Purge`) |
-| শর্টকাট | Start Menu + ঐচ্ছিক Desktop ও Quick Launch |
-| Add/Remove Programs | আইকন ও ভার্সন সহ এন্ট্রি |
-| Admin | **ইনস্টলের জন্য লাগে না** (`PrivilegesRequired=lowest`); অ্যাপ নিজেই দরকারমতো UAC চায় |
-| আর্কিটেকচার | শুধু 64-bit Windows 10/11 |
-| আনইনস্টল | `{app}` মুছে, কিন্তু **আপনার ডেটা রাখে কি না জিজ্ঞাসা করে** (`%LOCALAPPDATA%\DevilPurge` — লগ, ব্যাকআপ, সাইজ-ক্যাশ) |
-| কনসোল | কখনোই খোলে না (`console=False` in the spec + pythonw-শৈলী লঞ্চ) |
+| Files | copied to `{autopf}\Devil Purge\` (default `C:\Program Files\Devil Purge`) |
+| Shortcuts | Start Menu, plus optional Desktop and Quick Launch |
+| Add/Remove Programs | entry with icon and version |
+| Admin | **not required to install** (`PrivilegesRequired=lowest`); the app requests UAC only when it needs it |
+| Architecture | 64-bit Windows 10/11 |
+| Uninstall | removes `{app}` and asks whether to keep your data (`%LOCALAPPDATA%\DevilPurge` — logs, backups, size cache) |
+| Console | never opens (`console=False` in the spec, plus a pythonw-style launch) |
 
-`PrivilegesRequiredOverridesAllowed=dialog` থাকায় ইনস্টলার খোলার সময়
-"Install for me only / for all users" — দুটোই বেছে নেওয়া যায়।
+Because `PrivilegesRequiredOverridesAllowed=dialog` is set, the installer offers
+both "install for me only" and "install for all users".
 
 ---
 
-## ৪.১ আইকন কোথায় কোথায় দেখাবে
+## 6. Where the icon appears
 
-একই `.ico` (৭টি সাইজ) চার জায়গায় ব্যবহার হয়, তাই অ্যাপের পরিচয় সবখানে এক:
+The same `.ico` (seven sizes) is used in four places, so the app has one
+identity everywhere:
 
-| জায়গা | কে সেট করে |
+| Place | Set by |
 |---|---|
-| `DevilPurge.exe` ফাইল আইকন | PyInstaller spec (`icon=`) |
-| Installer ফাইল ও Add/Remove Programs | `SetupIconFile`, `UninstallDisplayIcon` |
-| Start Menu / Desktop শর্টকাট | `[Icons]` → `IconFilename` |
-| **চলমান অ্যাপের Taskbar / Alt-Tab / title bar** | `dp/ui.py` `_apply_window_icon()` |
+| `DevilPurge.exe` file icon | PyInstaller spec (`icon=`) |
+| Installer file and Add/Remove Programs | `SetupIconFile`, `UninstallDisplayIcon` |
+| Start Menu / Desktop shortcuts | `[Icons]` → `IconFilename` |
+| **Running app: taskbar, Alt-Tab, title bar** | `dp/ui.py` `_apply_window_icon()` |
 
-> ⚠️ শেষটি আগে সেট করা ছিল না — ইনস্টল ঠিক থাকলেও Taskbar-এ Tk-এর পালক দেখাত।
-> ১৬/২৪/৩২ px এন্ট্রি আলাদা করে আঁকা (ডাউনস্কেল নয়), তাই ছোট সাইজেও খুলি চেনা যায়।
-> প্রিভিউ: `assets/devil_purge.png`
+> The last one was initially missed: install was correct but the taskbar still
+> showed the Tk feather. The 16/24/32 px entries are drawn separately rather
+> than downscaled, so the skull stays recognisable at small sizes.
+> Preview: `assets/devil_purge.png`
 
-আইকন বদলাতে চাইলে: `dp/ui.py`-এর `_apply_window_icon`, `installer/make_icon.py`,
-তারপর `python installer/make_icon.py`।
+To change the icon, edit `installer/make_icon.py`, run
+`python installer/make_icon.py`, and update `_apply_window_icon` in `dp/ui.py`.
 
-## ৫. বিল্ড যাচাই
+---
+
+## 7. Verifying a build
 
 ```powershell
-python installer\check_iss.py     # স্ক্রিপ্টের গঠন, GUID, পাথ, আইকন — সব চেক
-python -m pytest tests\test_packaging.py   # ১৪টি প্যাকেজিং টেস্ট
+python installer\check_iss.py             # structure, GUID, paths, icon
+python -m pytest tests\test_packaging.py  # packaging tests
 ```
 
-`check_iss.py` যা ধরে:
-- ভুল/অসম্পূর্ণ GUID (`AppId`) — ইনস্টল/আপগ্রেড ভেঙে দেয়
-- অজানা `[Section]`, অনুপস্থিত বাধ্যতামূলক `[Setup]` ডিরেক্টিভ
-- না-থাকা `Source:` ফাইল (skip ফ্ল্যাগ ছাড়া)
-- `.ico` ছাড়া `SetupIconFile`
-- `{#Define}` প্লেসহোল্ডার বাদ দিয়ে ব্রেস-ভারসাম্যহীনতা
-- **spec আর iss-এর exe নাম মিলছে কি না** (`DevilPurge.exe`)
+`check_iss.py` catches:
+
+- a malformed or incomplete GUID (`AppId`) — which breaks install and upgrade
+- unknown `[Section]` names and missing required `[Setup]` directives
+- `Source:` files that do not exist without a skip flag
+- `SetupIconFile` pointing at a missing `.ico`
+- unbalanced braces outside `{#Define}` placeholders
+- **a mismatch between the exe name in the spec and in the iss**
 
 ---
 
-## ৬. সাধারণ সমস্যা
+## 8. Common problems
 
-> পুরো তালিকা: [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md)
+> Full list: [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md)
 
-| সমস্যা | কারণ | সমাধান |
+| Problem | Cause | Fix |
 |---|---|---|
-| `iscc` চেনে না | Inno Setup PATH-এ নেই | `build_installer.bat` ডিফল্ট পাথ খোঁজে; নাহলে Inno Setup পুনরায় ইনস্টল |
-| `Unknown Bitness value "x64compatible"` | Inno 6.3-এর আগের ভার্সন | `.iss`-এ `ArchitecturesAllowed=x64` করা আছে — তবু হলে Inno Setup 6.4+ তে আপগ্রেড করুন |
-| `Source file ... DevilPurge.exe does not exist` | PyInstaller আগে চালানো হয়নি | `build_installer.bat` দিয়ে করুন, বা `pyinstaller` ধাপটি আগে চালান |
-| `Cannot find icon file` | `assets\devil_purge.ico` নেই | `python installer\make_icon.py` (বা রিপো থেকে ফাইলটি নিন) |
-| SmartScreen/AV সতর্কতা | unsigned exe | কোড সাইন করুন, অথবা ইউজারকে "More info → Run anyway" বলুন; **UPX বন্ধ** রাখা হয়েছে যাতে false positive কমে |
-| অ্যাপ খুলছে না, কিছুই দেখা যাচ্ছে না | কনসোল নেই, তাই error দেখা যায় না | `%LOCALAPPDATA%\DevilPurge\logs\devilpurge.log` দেখুন, বা `DevilPurge.exe` কে `--console` দিয়ে চালান |
-| প্রথম চালুতে ২–৪ সেকেন্ড দেরি | onefile unpack | স্বাভাবিক। চাইলে spec-এ `ONEFILE = False` করে folder-build নিন |
+| `iscc` not recognised | Inno Setup is not on PATH | `build_installer.bat` searches the default paths; otherwise reinstall Inno Setup |
+| `Unknown Bitness value "x64compatible"` | Inno Setup older than 6.3 | the `.iss` uses `ArchitecturesAllowed=x64` — if it still fails, upgrade to 6.4+ |
+| `Source file ... DevilPurge.exe does not exist` | PyInstaller was not run | use `build_installer.bat`, or run the `pyinstaller` step first |
+| `Cannot find icon file` | `assets\devil_purge.ico` is missing | run `python installer\make_icon.py` |
+| SmartScreen / AV warning | unsigned exe | sign the code, or tell users "More info → Run anyway"; UPX is disabled to reduce false positives |
+| App opens but nothing appears | no console, so errors are invisible | read `%LOCALAPPDATA%\DevilPurge\logs\devilpurge.log`, or run with `--console` |
+| 2–4 s delay on first launch | onefile unpacking | normal; set `ONEFILE = False` in the spec for a folder build |
 
 ---
 
-## ৭. পরবর্তী সংস্করণ প্রকাশ
+## 9. Releasing a new version
 
-1. `dp/config.py` → `VERSION = "2.2.0"`
-2. `installer/devil_purge.iss` → `#define MyAppVersion "2.2.0"`
-3. `devil_purge.py` → `--version` স্ট্রিং
-4. আবার বিল্ড।
+1. `dp/config.py` → `VERSION = "2.2.4"`
+2. `installer/devil_purge.iss` → `#define MyAppVersion "2.2.4"`
+3. rebuild
 
-> ⚠️ `AppId` **কখনো বদলাবেন না** — এটাই Windows-এর কাছে অ্যাপের পরিচয়;
-> বদলালে পুরোনো ভার্সন আলাদা অ্যাপ হিসেবে থেকে যাবে।
+> Never change `AppId` — it is how Windows identifies the app. Changing it makes
+> the old version linger as a separate application.
 
-`tests/test_packaging.py::test_version_matches_the_app` এই দুটি ভার্সন আলাদা হয়ে
-গেলে টেস্ট ফেল করবে — তাই ভুলে যাওয়ার সুযোগ নেই।
+`tests/test_packaging.py::test_version_matches_the_app` fails if the two
+version strings drift apart, so this cannot be forgotten silently.
 
 ---
 
-## ৮. ফাইল তালিকা
+## 10. File list
 
 ```
 installer/
-├── devil_purge.iss          ← Inno Setup স্ক্রিপ্ট (মূল)
-├── devil_purge.spec         ← PyInstaller spec
-├── build_installer.bat      ← এক-ক্লিক বিল্ড (Windows)
-├── build_installer.ps1      ← একই কাজ, PowerShell-এ
-├── check_iss.py             ← কম্পাইলের আগে স্ক্রিপ্ট যাচাই (cross-platform)
+├── devil_purge.iss          Inno Setup script (main)
+├── devil_purge.spec         PyInstaller spec
+├── build_installer.bat      one-click build (Windows)
+├── build_installer.ps1      same, in PowerShell
+├── check_iss.py             validates the script before compiling (cross-platform)
+├── make_icon.py             regenerates the icon set
 └── assets/
-    ├── devil_purge.ico      ← ১৬→২৫৬ px, ৭টি সাইজ
-    └── devil_purge.png      ← Wizard/ডকুমেন্টেশনের জন্য
+    ├── devil_purge.ico      16-256 px, seven sizes
+    └── devil_purge.png      for the wizard and documentation
 ```

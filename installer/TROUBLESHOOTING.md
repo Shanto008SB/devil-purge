@@ -1,136 +1,162 @@
-# 🔧 বিল্ড এরর — যা যা হতে পারে ও সমাধান
+# Build errors — what can go wrong and how to fix it
 
-`build_installer.bat` চালিয়ে যেকোনো ধাপে আটকালে এই ফাইলটা দেখুন।
-এরর মেসেজের **শেষ লাইন কয়েকটা** খুঁজে নিন।
-
----
-
-## ১. `SyntaxError: invalid syntax` → `installer\devil_purge.spec`
-**কারণ:** spec ফাইলটা Python সোর্স; ভুল syntax থাকলে PyInstaller শুরুই করতে পারে না।
-**সমাধান:** নতুন `installer\devil_purge.spec` ফাইলটা ব্যবহার করুন। (v2.1.1-এ ঠিক করা
-হয়েছে; `tests/test_packaging.py::TestSpecCompiles` এখন এটা পাহারা দেয়।)
-
-একই ধরনের এরর `.iss` বা `.bat`-এ **অদ্ভুত অক্ষর** (`ΓÇª`, `GÇö`) দেখলে —
-ফাইলটার line ending বা encoding নষ্ট। রিপো থেকে ফাইলটা আবার কপি করুন।
+If `build_installer.bat` stops at any step, find the **last few lines** of the
+error message below.
 
 ---
 
-## ১.১ `Parameter "Flags" includes an unknown flag` (Inno Setup)
-**কারণ:** `[Icons]` সেকশনে `[Files]`/`[Run]`-এর ফ্ল্যাগ বসানো হয়েছে।
-`[Icons]`-এ `shellexec`, `skipifsourcedoesntexist`, `isreadme` **চলে না**।
+## 1. `SyntaxError: invalid syntax` in `installer\devil_purge.spec`
 
-| সেকশন | ব্যবহারযোগ্য ফ্ল্যাগ |
+**Cause:** the spec file is Python source; a syntax error stops PyInstaller
+before it starts.
+**Fix:** use the current `installer\devil_purge.spec`. The test
+`tests/test_packaging.py::TestSpecCompiles` guards this now.
+
+If the same kind of error mentions **strange characters** (`ΓÇª`, `GÇö`) in a
+`.iss` or `.bat` file, its line endings or encoding are damaged. Copy the file
+again from the repository.
+
+---
+
+## 2. `Parameter "Flags" includes an unknown flag` (Inno Setup)
+
+**Cause:** flags from `[Files]` / `[Run]` were used in `[Icons]`.
+`[Icons]` does **not** accept `shellexec`, `skipifsourcedoesntexist` or
+`isreadme`.
+
+| Section | Valid flags |
 |---|---|
 | `[Files]` | `ignoreversion`, `skipifsourcedoesntexist`, `isreadme`, `recursesubdirs`, … |
 | `[Icons]` | `createonlyiffileexists`, `runminimized`, `foldershortcut`, `preventpinning` |
 | `[Run]` | `nowait`, `postinstall`, `skipifsilent`, `unchecked`, `shellexec`, … |
 
-**সমাধান:** v2.1.7-এর `.iss` ব্যবহার করুন। `python installer\check_iss.py` চালালে
-এখন **কম্পাইলের আগেই** এই ভুলটা ধরা পড়ে — কোন সেকশনে কোন ফ্ল্যাগ অবৈধ, নাম ধরে বলে দেয়।
+**Fix:** run `python installer\check_iss.py`. It catches this **before**
+compiling and names the section and the invalid flag.
 
 ---
 
-## ২. `'python' is not recognized as an internal or external command`
-Python PATH-এ নেই (অথবা শুধু `py` launcher আছে)।
-- নতুন স্ক্রিপ্ট নিজেই `py -3` চেষ্টা করে, তাই সাধারণত ঠিক হয়ে যাবে।
-- না হলে Python পুনরায় ইনস্টল করে **"Add python.exe to PATH"** টিক দিন।
+## 3. `'python' is not recognized as an internal or external command`
+
+Python is not on PATH (or only the `py` launcher is installed).
+
+- The build script already tries `py -3` first, so this usually resolves itself.
+- Otherwise reinstall Python and tick **"Add python.exe to PATH"**.
 
 ---
 
-## ৩. `ERROR: Could not find a version that satisfies the requirement pyinstaller`
-ইন্টারনেট/প্রক্সি সমস্যা, অথবা পাইথন খুব পুরোনো।
+## 4. `ERROR: Could not find a version that satisfies the requirement pyinstaller`
+
+Network or proxy problem, or the Python version is too old.
+
 ```powershell
 python -m pip install --upgrade pip
 python -m pip install pyinstaller pillow
 ```
-আউটপুট পাঠালে দেখে দেব।
 
 ---
 
-## ৪. `ModuleNotFoundError: No module named 'PIL'`
-Pillow ইনস্টল হয়নি। `python -m pip install pillow`
+## 5. `ModuleNotFoundError: No module named 'PIL'`
+
+Pillow is not installed: `python -m pip install pillow`
 
 ---
 
-## ৫. `ERROR: Inno Setup 6 not found`
-ইনস্টল করুন: https://jrsoftware.org/isdl.php
-(ইনস্টলের সময় **"Install Inno Setup Preprocessor"** টিক রাখুন)।
+## 6. `ERROR: Inno Setup 6 not found`
+
+Install it from https://jrsoftware.org/isdl.php and keep
+**"Install Inno Setup Preprocessor"** ticked during setup.
 
 ---
 
-## ৬. `Unknown Bitness value` / `Unknown ArchitecturesAllowed value`
-আপনার Inno Setup ৬.৩-এর পুরোনো। `.iss`-এ `x64` দেওয়া আছে যা ৬.০+ বুঝতে পারে —
-তবু এরর এলে Inno Setup ৬.৪+ এ আপগ্রেড করুন।
+## 7. `Unknown Bitness value` / `Unknown ArchitecturesAllowed value`
+
+The installed Inno Setup is older than 6.3. The `.iss` uses `x64`, which 6.0+
+understands — if it still fails, upgrade to Inno Setup 6.4 or newer.
 
 ---
 
-## ৭. `Source file "...\dist\DevilPurge.exe" does not exist`
-PyInstaller ধাপ ব্যর্থ হয়েছে। উপরের এরর আগে পড়ুন। শুধু exe বিল্ড করতে:
+## 8. `Source file "...\dist\DevilPurge.exe" does not exist`
+
+The PyInstaller step failed. Read the error above it. To build only the exe:
+
 ```powershell
 python -m PyInstaller --noconfirm --clean installer\devil_purge.spec
 ```
 
 ---
 
-## ৮. `Cannot find icon file "assets\devil_purge.ico"`
-আইকন ফাইলটা নেই বা পাথ ভুল। রিপো থেকে `installer\assets\` ফোল্ডারটা পুরোটা কপি
-করুন, অথবা আবার তৈরি করুন:
+## 9. `Cannot find icon file "assets\devil_purge.ico"`
+
+The icon is missing or the path is wrong. Copy the whole `installer\assets\`
+folder from the repository, or regenerate it:
+
 ```powershell
 python installer\make_icon.py
 ```
 
 ---
 
-## ৯. `iscc` চলল কিন্তু `output\` ফোল্ডারে কিছু নেই
-`[Setup]`-এর `OutputDir=output` — পাথটা `installer\`-এর সাপেক্ষে।
-`installer\output\` দেখুন, `dist\` নয়।
+## 10. `iscc` succeeded but `output\` is empty
+
+`OutputDir=output` in `[Setup]` is relative to `installer\`. Look in
+`installer\output\`, not `dist\`.
 
 ---
 
-## ১০. SmartScreen / Antivirus ইনস্টলার আটকে দিল
-স্বাভাবিক — exe unsigned। **More info → Run anyway**।
-কোড সাইনিং সার্টিফিকেট থাকলে `SignTool` দিয়ে সাইন করুন।
+## 11. SmartScreen or antivirus blocked the installer
+
+Expected: the exe is unsigned. Choose **More info → Run anyway**. If you have a
+code-signing certificate, sign it with `SignTool`.
 
 ---
 
-## ১০.১ অ্যাপ খুলছে না — প্রথমে এটা করুন
+## 12. The app does not open — start here
 
-রিপো ফোল্ডারে **`DIAGNOSE.bat`** ডাবল-ক্লিক করুন। এটা `DevilPurge-diagnose.txt`
-তৈরি করে (exe আছে কি না, লগের শেষ ৬০ লাইন, কনসোল-সহ লঞ্চের exit code)।
-ফাইলটা পাঠালেই সমস্যা ধরা যাবে।
+Double-click **`DIAGNOSE.bat`** in the repository folder. It writes
+`DevilPurge-diagnose.txt` (whether the exe exists, the last 60 log lines, the
+exit code of a console launch). Send that file and the problem becomes visible.
 
-v2.1.7 থেকে আর নীরব মৃত্যু নেই: স্টার্টআপে সমস্যা হলে **ডায়ালগ** দেখাবে এবং
-`%LOCALAPPDATA%\DevilPurge\logs\startup-error.txt` লিখবে।
+Since 2.1.7 a failed start is no longer silent: a **dialog** appears and
+`%LOCALAPPDATA%\DevilPurge\logs\startup-error.txt` is written.
 
-## ১০.২ অ্যাপ খুলছে না — লগে "re-launched with administrator rights" এরপর কিছু নেই
+---
 
-এর মানে: UAC দিয়ে নতুন করে চালু হওয়া কপিটাই মরে যাচ্ছিল, আর পুরোনো কপি নিজে বন্ধ
-হয়ে যাচ্ছিল — তাই উইন্ডো নেই, এররও নেই।
+## 13. Log says "re-launched with administrator rights" and then nothing
 
-**v2.1.7-এ ঠিক করা হয়েছে:** অ্যাপ আর স্টার্টআপে elevation চায় না, তাই সবসময় খুলবে।
-admin দরকার হলে উপরের ডানের **○ LIMITED** ব্যাজে ক্লিক করুন (নিশ্চিতকরণের পর
-elevated হয়ে আবার খুলবে)। CLI-তে জোর করে চাইতে: `DevilPurge.exe --elevate`।
+This meant the elevated copy died on start-up while the first copy had already
+closed — no window and no error.
 
-## ১১. বিল্ড ঠিক হলো কিন্তু অ্যাপ খুলছে না (কিছুই হয় না)
-কনসোল নেই, তাই এরর দেখা যায় না। এভাবে চালান:
+**Fixed in 2.1.7:** the app no longer asks for elevation at start-up, so it
+always opens. When admin rights are needed, click the **○ LIMITED** badge in the
+top right and the app restarts elevated. To force it from the CLI, use
+`DevilPurge.exe --elevate`.
+
+---
+
+## 14. The build succeeded but the app does not open (nothing happens)
+
+There is no console, so errors are invisible. Run it like this:
+
 ```powershell
-cd D:\dev\devil_purge_pro
 python devil_purge.py --console
 ```
-অথবা লগ দেখুন: `%LOCALAPPDATA%\DevilPurge\logs\devilpurge.log`
+
+or read `%LOCALAPPDATA%\DevilPurge\logs\devilpurge.log`.
 
 ---
 
-## ১২. `PermissionError: [WinError 5]` বিল্ডের সময়
-`dist\` বা `build\` ফোল্ডার কোনো চলমান `DevilPurge.exe` আটকে রেখেছে।
-Task Manager-এ DevilPurge বন্ধ করুন, নাহলে `build`/`dist` ফোল্ডার মুছে আবার চালান।
+## 15. `PermissionError: [WinError 5]` during the build
+
+`dist\` or `build\` is locked by a running `DevilPurge.exe`. End it in Task
+Manager, or delete the `build` and `dist` folders and run the build again.
 
 ---
 
-## 🧪 বিল্ডের আগে নিজে যা যাচাই করতে পারেন
+## Check before building
 
 ```powershell
-python installer\check_iss.py          # .iss স্ক্রিপ্ট
-python -m pytest tests\test_packaging.py   # ২০টি প্যাকেজিং টেস্ট
+python installer\check_iss.py              # the .iss script
+python -m pytest tests\test_packaging.py   # packaging tests
 ```
-দুটোতেই `OK` এলে বিল্ড প্রায় নিশ্চিতভাবে সফল হবে।
+
+If both pass, the build will almost certainly succeed.

@@ -620,3 +620,49 @@ class TestNoMoreLooksStuck:
         assert "one restore point per 24 hours" in source
         assert "System Restore is disabled" in source
         assert "timed out after" in source
+
+
+class TestRepositoryIsEnglishOnly:
+    """The whole repository must be English — code, comments, documentation.
+
+    The application UI was already English-only; the documentation and this
+    guard cover the repository itself, so no Bengali text can slip back in.
+    """
+
+    BENGALI = range(0x0980, 0x0A00)
+    TEXT_SUFFIXES = {".py", ".md", ".bat", ".ps1", ".iss", ".ini", ".spec",
+                     ".yml", ".yaml", ".txt", ".json"}
+
+    def _offenders(self):
+        bad = {}
+        for path in ROOT_PATH.rglob("*"):
+            if not path.is_file() or ".git" in path.parts:
+                continue
+            if path.suffix.lower() not in self.TEXT_SUFFIXES:
+                continue
+            try:
+                text = path.read_text(encoding="utf-8", errors="ignore")
+            except OSError:
+                continue
+            hits = sum(1 for ch in text if ord(ch) in self.BENGALI)
+            if hits:
+                bad[str(path.relative_to(ROOT_PATH))] = hits
+        return bad
+
+    def test_no_bengali_text_anywhere_in_the_repository(self):
+        offenders = self._offenders()
+        assert not offenders, f"Bengali characters found in: {offenders}"
+
+    def test_readme_is_written_in_english(self):
+        readme = (ROOT_PATH / "README.md").read_text(encoding="utf-8")
+        assert not any(ord(ch) in self.BENGALI for ch in readme)
+        assert len(readme.splitlines()) > 100, "the README must stay substantial"
+
+    def test_documents_exist_and_are_english(self):
+        for name in ("README.md", "WINDOWS_SETUP.md",
+                     "installer/README_INSTALLER.md",
+                     "installer/TROUBLESHOOTING.md"):
+            path = ROOT_PATH / name
+            assert path.exists(), f"{name} is missing"
+            text = path.read_text(encoding="utf-8")
+            assert not any(ord(ch) in self.BENGALI for ch in text), name

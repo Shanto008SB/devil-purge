@@ -1,285 +1,301 @@
-# Windows-এ চালানোর গাইড (step by step)
+# Running Devil Purge on Windows (step by step)
 
-এই ফাইলটি অনুসরণ করলে "কেন কাজ করছে না" ধরনের ৯০% সমস্যা এড়ানো যাবে।
-
----
-
-## ০. আগে জেনে নিন — কোন Windows-এ চলবে
-
-| বিষয় | দরকার |
-|---|---|
-| Windows | Windows 10 (1903+) বা Windows 11 |
-| Python | **3.10 বা তার বেশি** (3.12/3.13 সবচেয়ে ভালো) |
-| Tkinter | Python-এর সাথে আসে (python.org ইনস্টলার) |
-| Pillow | শুধু wallpaper-এর জন্য — না থাকলেও চলবে |
-| winget | Windows 11-এ আগেই থাকে; Windows 10-এ **App Installer** (Microsoft Store থেকে) |
-| অনুমতি | Administrator (HKLM, service, Program Files ক্লিনআপের জন্য) |
-| জায়গা | ২ ঘণ্টার মধ্যে একবার System Restore point তৈরি হবে (~৩০০ MB) |
+Following this guide avoids about 90% of the "why is it not working" cases.
 
 ---
 
-## ০.১ টার্মিনাল/কালো উইন্ডো একদমই দেখা যাবে না (এখন ডিফল্ট)
+## 1. What you need
 
-অ্যাপটি এখন **কনসোল-হীন**ভাবে চলে। কীভাবে:
-
-| পরিস্থিতি | কী হয় |
+| Item | Requirement |
 |---|---|
-| ডাবল-ক্লিক / Desktop shortcut | `pythonw.exe` দিয়ে চলে → **কোনো কনসোল নেই** |
-| UAC elevation-এর পর নতুন প্রসেস | `pythonw.exe` দিয়ে রি-লঞ্চ হয় → **কোনো কনসোল নেই** |
-| `winget` / `reg` / `taskkill` / `powershell` | `CREATE_NO_WINDOW` দিয়ে চলে → ঝলকও নেই |
-| cmd-এ নিজে টাইপ করলে | আপনার নিজের টার্মিনালই থাকে (নতুন উইন্ডো খোলে না) |
+| Windows | Windows 10 (1903+) or Windows 11 |
+| Python | **3.10 or newer** (3.12 / 3.13 preferred) |
+| Tkinter | ships with Python from python.org |
+| Pillow | optional — only for the wallpaper |
+| winget | present on Windows 11; on Windows 10 install **App Installer** from the Store |
+| Rights | Administrator for HKLM, services and Program Files cleanup |
+| Disk | a System Restore point may be created (~300 MB, at most once per 24 h) |
 
-আরও নিশ্চিত করতে একবার এই কমান্ডটি চালান — এটি Desktop-এ এমন একটি শর্টকাট বানাবে যা
-সরাসরি `pythonw.exe` ব্যবহার করে:
+---
+
+## 2. No console window (the default)
+
+The app runs without a console:
+
+| Situation | What happens |
+|---|---|
+| Double-click / Desktop shortcut | runs under `pythonw.exe` — **no console** |
+| Child process after UAC elevation | re-launched under `pythonw.exe` — **no console** |
+| `winget` / `reg` / `taskkill` / `powershell` | run with `CREATE_NO_WINDOW` — not even a flicker |
+| Typing a command in cmd yourself | your own terminal stays; no new window opens |
+
+To be certain, run this once — it creates a Desktop shortcut that uses
+`pythonw.exe` directly:
 
 ```powershell
 python devil_purge.py --install-shortcut
 ```
 
-এরপর ডেস্কটপের **Devil Purge** আইকনে ডাবল-ক্লিক করুন — টার্মিনাল কখনো আসবে না।
-
-> ⚠️ কনসোল না থাকায় error মেসেজ কোথাও প্রিন্ট হয় না। সব কিছু লেখা থাকে:
-> `%LOCALAPPDATA%\DevilPurge\logs\devilpurge.log`
-> আর মারাত্মক কোনো সমস্যা হলে অ্যাপ নিজেই একটি error ডায়ালগ দেখাবে।
->
-> ডিবাগ করতে চাইলে: `python devil_purge.py --console`
+> Because there is no console, error messages are never printed anywhere. They
+> are written to `%LOCALAPPDATA%\DevilPurge\logs\devilpurge.log`, and a fatal
+> problem opens its own error dialog.
+> For debugging: `python devil_purge.py --console`
 
 ---
 
-## ০.২ 🛡 "Windows-এর কিছু মুছে যাবে না" — Kill-switch (নতুন)
+## 3. The kill-switch: Windows files cannot be deleted
 
-আপনার VS Code আনইনস্টলের সময় পুরোনো ভার্সন (v1) Windows-এর জিনিস মুছে দিয়েছিল।
-তার কারণ ছিল ৩টি, আর এখন তিনটিই বন্ধ:
+The original v1 deleted parts of Windows during a VS Code uninstall. It had
+three causes, all now closed:
 
-| v1-এর বাগ | কেন বিপজ্জনক ছিল | এখন |
+| v1 bug | Why it was dangerous | Now |
 |---|---|---|
-| `%TEMP%`-এর **সব** ফাইল মুছে দিত, এবং `TEMP` সেট না থাকলে `tempfile.gettempdir()` **চলমান ফোল্ডারে** নেমে আসত | ইনস্টল করা অ্যাপের ফোল্ডার/প্রোগ্রাম ফোল্ডার মুছে যেত | `check_temp_root()` — root-এর শেষ নাম `temp`/`tmp` না হলে **কিছুই মোছে না** |
-| `Path(os.environ.get("APPDATA", ""))` → খালি হলে `Path("")` = **বর্তমান ডিরেক্টরি** | পুরো প্রোগ্রাম ফোল্ডার target হয়ে যেত | env খালি হলে নিরাপদ fallback; planner কখনো CWD প্রস্তাব করে না (টেস্টে যাচাই) |
-| display name (`Microsoft VS Code`) থেকে path বানিয়ে **কোনো allow-list ছাড়া** `rmtree` | `C:\Program Files`, `C:\Windows` অবধি যাওয়া সম্ভব ছিল | নতুন `dp/guard.py` — প্রতিটি ডিলিটের আগে resolved path যাচাই |
+| It emptied **all** of `%TEMP%`, and when `TEMP` was unset `tempfile.gettempdir()` fell back to the **current working directory** | the installed app's folder or Program Files could be wiped | `check_temp_root()` — if the root is not named `temp`/`tmp`, nothing is deleted |
+| `Path(os.environ.get("APPDATA", ""))` — empty meant `Path("")`, the **current directory** | the whole program folder became a target | safe fallback when the variable is empty; the planner never proposes the CWD (covered by a test) |
+| it built a path from the display name (`Microsoft VS Code`) and ran `rmtree` with **no allow-list** | `C:\Program Files` and even `C:\Windows` were reachable | `dp/guard.py` validates the resolved path before every delete |
 
-**যা এখন কখনো ডিলিট হবে না (৪ স্তরে আটকানো):**
+**Never deleted (blocked at four layers):**
 
 - `C:\Windows`, `System32`, `SysWOW64`, `WinSxS`, `drivers`, `Fonts`, `Windows\Temp`
 - `C:\Program Files`, `Program Files (x86)`, `ProgramData`, `C:\Users`
 - `Desktop`, `Documents`, `Downloads`, `Pictures`, `OneDrive`, `AppData\Roaming`, `AppData\Local`, `Temp`
 - `Common Files`, `Microsoft`, `NVIDIA Corporation`, `Intel`, `Package Cache`, `node_modules`, `.git`
-- রেজিস্ট্রি: `SYSTEM\*`, `Classes`, `Run/RunOnce`, `Windows NT`, `Policies`, Defender — এবং Add/Remove Programs-এর বাইরের **যেকোনো** কী
-- সার্ভিস: `WinDefend`, `wuauserv`, `RpcSs`, `EventLog`, `BFD`, `Dnscache`, `AudioSrv` … Windows-এর নিজের সার্ভিস
-- `.NET`, `Visual C++`, Windows SDK / Driver Package — "OS stack" এন্ট্রি
+- registry: `SYSTEM\*`, `Classes`, `Run/RunOnce`, `Windows NT`, `Policies`, Defender — and **any** key outside Add/Remove Programs
+- services: `WinDefend`, `wuauserv`, `RpcSs`, `EventLog`, `BFD`, `Dnscache`, `AudioSrv` and other Windows services
+- `.NET`, `Visual C++`, Windows SDK / driver packages — "OS stack" entries
 
-**কীভাবে কাজ করে (৩ স্তর, একটি ব্যর্থ হলেও অন্যটি ধরে):**
+**How it works (three layers, each one a backstop for the others):**
 
 ```
 planner  →  validate_target()      (allowed roots + guard)
-         →  assert_deletable()     (প্রতিটি rmtree-এর ঠিক আগে, raise করে)
-         →  executor               (guard ব্যর্থ হলে ধাপটি failed হিসেবেই রিপোর্ট হয়)
+         →  assert_deletable()     (immediately before each rmtree, raises)
+         →  executor               (a guard failure is reported as a failed step)
 ```
 
-একটি নকল/বাগি প্ল্যানও যদি `C:\Windows\System32` পাঠায়, executor সেটি **BLOCKED** লিখে
-লগ করে এবং ফাইলটি অক্ষত থাকে — এটি টেস্টে প্রমাণিত (`tests/test_guard.py`,
-`TestVSCodeIncidentReplay`)।
+Even a deliberately broken plan that asks for `C:\Windows\System32` is logged as
+**BLOCKED** and the file survives — proven by
+`tests/test_guard.py::TestVSCodeIncidentReplay`.
 
-UI-তে হেডারে সবসময় **🛡 GUARD ON** ব্যাজ দেখা যাবে, আর preview ডায়ালগে safety লাইনটি থাকবে।
+The header always shows a **GUARD ON** badge, and the preview dialog repeats the
+safety line.
 
 ---
 
-## ১. Python ইনস্টল (সবচেয়ে গুরুত্বপূর্ণ ধাপ)
+## 4. Install Python
 
-1. https://www.python.org/downloads/windows/ থেকে **Windows installer (64-bit)** নামান।
-2. ইনস্টলারের প্রথম স্ক্রিনে অবশ্যই টিক দিন:
-   - ☑ **Add python.exe to PATH**
-   - ☑ **Install launcher for all users**
-3. **Customize installation** → Optional Features-এ ☑ **tcl/tk and IDLE** (এটাই Tkinter) নিশ্চিত করুন।
-4. ইনস্টল শেষে **PowerShell** খুলে যাচাই করুন:
+1. Download **Windows installer (64-bit)** from
+   https://www.python.org/downloads/windows/
+2. On the first screen tick:
+   - **Add python.exe to PATH**
+   - **Install launcher for all users**
+3. **Customize installation** → Optional Features → make sure
+   **tcl/tk and IDLE** is ticked (that is Tkinter)
+4. Verify in PowerShell:
 
 ```powershell
-python --version          # Python 3.12.x  (3.10+ হতে হবে)
+python --version          # must be 3.10 or newer
 python -c "import tkinter, sys; print('tk ok', sys.version)"
 ```
 
-> ❌ **Microsoft Store-এর Python ব্যবহার করবেন না** —它在 sandboxed হয়, elevation ও registry অ্যাক্সেসে সমস্যা করে।
+> Do not use the Microsoft Store build of Python — it runs sandboxed and breaks
+> elevation and registry access.
 
 ---
 
-## ২. ফাইলগুলো রাখুন
+## 5. Where to put the files
 
-পুরো `devil_purge_pro` ফোল্ডারটি এমন জায়গায় রাখুন যেখানে **আপনার write permission** আছে, এবং পাথে **স্পেস বা বাংলা অক্ষর** না রাখাই ভালো:
+Put the `devil_purge_pro` folder somewhere **you can write to**, and avoid spaces:
 
 ```
-C:\Tools\devil_purge_pro\        ✅ ভালো
-C:\Users\me\Desktop\devil_purge_pro\   ✅ ভালো
-C:\Program Files\...\            ❌ এড়িয়ে চলুন (UAC + read-only)
+C:\Tools\devil_purge_pro\              good
+C:\Users\me\Desktop\devil_purge_pro\   good
+C:\Program Files\...\                  avoid (UAC + read-only)
 ```
 
-> `Wallpaper.png` রাখলে splash-এ ব্যাকগ্রাউন্ড আসবে — না রাখলে কালোই থাকবে, সমস্যা নেই।
+> If you place `Wallpaper.png` next to `devil_purge.py` the splash screen shows it;
+> otherwise the splash stays black. Either way is fine.
 
 ---
 
-## ৩. প্রি-ফ্লাইট চেক (আসল যাচাই)
-
-cmd/PowerShell-এ ফোল্ডারে গিয়ে:
+## 6. Pre-flight check
 
 ```powershell
 cd C:\Tools\devil_purge_pro
 python -m dp.selfcheck
 ```
 
-১৩টি চেকের ফল দেখাবে। **Blocking problems** কিছু থাকলে সেটি আগে ঠিক করুন। সাধারণত যা আসে:
+It prints a list of checks. Fix anything listed under **blocking problems** first.
 
-| মেসেজ | মানে | সমাধান |
+| Message | Meaning | Fix |
 |---|---|---|
-| `Running on Windows: FAIL` | Linux/Mac-এ চালাচ্ছেন | Windows-এ চালান |
-| `winget present: FAIL` | winget নেই | Microsoft Store → “App Installer” ইনস্টল |
-| `Administrator rights: FAIL` | elevated নয় | নিচের ধাপ ৪ |
-| `Tkinter available: FAIL` | Tk ছাড়া Python | python.org ইনস্টলার দিয়ে পুনরায় ইনস্টল, tcl/tk টিক দিয়ে |
-| `Pillow ...FAIL` | Pillow নেই | `pip install pillow` (blocking নয়) |
+| `Running on Windows: FAIL` | you are on Linux/macOS | run it on Windows |
+| `winget present: FAIL` | winget is missing | Store → "App Installer" |
+| `Administrator rights: FAIL` | not elevated | see step 7 |
+| `Tkinter available: FAIL` | Python without Tk | reinstall from python.org with tcl/tk ticked |
+| `Pillow ... FAIL` | Pillow missing | `pip install pillow` (not blocking) |
 
 ---
 
-## ৪. চালানোর ক্রম (এই ক্রমটাই অনুসরণ করুন)
+## 7. Run it in this order
 
-### ধাপ ১ — Demo (কিছুই বদলাবে না)
+### Step 1 — Demo (nothing changes)
+
 ```powershell
 python devil_purge.py --demo
 ```
-* UI, লিস্ট, preview, রিপোর্ট সব ঘুরে দেখুন। কোনো ফাইল/রেজিস্ট্রি ছোঁয়া হয় না।
 
-### ধাপ ২ — Dry run (আসল তালিকা, শূন্য পরিবর্তন)
+Walk through the UI, the list, the preview and the report. No file or registry
+entry is touched.
+
+### Step 2 — Dry run (real list, zero changes)
+
 ```powershell
 python devil_purge.py --dry-run
 ```
-* আপনার আসল ইনস্টল করা অ্যাপ দেখাবে, প্ল্যান বানাবে, কিন্তু **কোনো পরিবর্তন করবে না**।
-* এই ধাপে যাচাই করুন: আপনার পছন্দের অ্যাপটি `SAFE`, আর ড্রাইভারগুলো `PROTECTED` দেখাচ্ছে কি না।
 
-### ধাপ ৩ — Administrator হিসেবে চালান
+Shows your real installed applications and builds a plan, but changes nothing.
+Check that your target app shows **SAFE** and that drivers show **PROTECTED**.
+
+### Step 3 — Run as administrator
+
 ```powershell
-# PowerShell (admin) খুলে:
+# open PowerShell as administrator
 cd C:\Tools\devil_purge_pro
 python devil_purge.py
 ```
 
-> যদি UAC প্রম্পট আসে — **Yes** দিন। "No" দিলে অ্যাপ চলবে কিন্তু limited mode-এ:
-> HKLM এন্ট্রি, service, Program Files ক্লিনআপ কাজ করবে না (এবং রিপোর্টে তা স্পষ্ট লেখা থাকবে)।
+> If a UAC prompt appears, choose **Yes**. Choosing "No" still lets the app run,
+> but in limited mode: HKLM entries, services and Program Files cleanup are
+> skipped, and the report says so explicitly.
 
-### ধাপ ৪ — প্রথম আসল টেস্ট: একটি ছোট, নিরীহ অ্যাপ
-**7-Zip** বা **VLC**-এর মতো একটি অ্যাপ বেছে নিন (আপনার দরকারি কিছু না), এবং:
-- ☑ Restore point
-- ☑ Leftover folders
-- ☑ Registry
-- ☐ Services / Tasks (প্রথমবার বন্ধ রাখুন)
-- ☐ `--force` (কখনোই প্রথমবার নয়)
+### Step 4 — First real test: a small, harmless app
 
-তারপর **PREVIEW PLAN ONLY** → সব ধাপ পড়ুন → **UNINSTALL + DEEP CLEAN**।
-শেষে রিপোর্টে **VERIFIED** দেখলে বুঝবেন পুরো চেইন ঠিক কাজ করছে।
+Pick something like **7-Zip** or **VLC** (nothing you need), then:
+
+- Restore point: on
+- Leftover folders: on
+- Registry: on
+- Services / Tasks: off for the first run
+- `--force`: never on the first run
+
+Press **PREVIEW PLAN ONLY**, read every step, then **UNINSTALL + DEEP CLEAN**.
+A **VERIFIED** result at the end means the whole chain works.
 
 ---
 
-## ৪.১ কে কত জায়গা নিচ্ছে দেখা
+## 8. Measuring disk usage
 
 ```powershell
-# টার্মিনালে (সবচেয়ে দ্রুত)
 python devil_purge.py --size-report
 python devil_purge.py --size-report --csv C:\Users\me\Desktop\sizes.csv
 ```
 
-GUI-তে: উপরের **⚖ Sizes** বাটন → সব অ্যাপের ফোল্ডার মাপা হবে (প্রথমবার ১–২ মিনিট,
-পরে cache থেকে তাৎক্ষণিক) → নিচে মোট জায়গা, পাশে সামারি ডায়ালগ।
+In the GUI: press **Sizes**. Every app's folders are measured (1–2 minutes the
+first time, then instant from cache), and the summary dialog shows the total.
 
-> কয়েকটি অ্যাপে `~` চিহ্ন থাকবে — সেগুলো রেজিস্ট্রির অনুমান (ফোল্ডার পাওয়া যায়নি,
-> যেমন MSIX/WindowsApps 앱)। `≥` মানে স্ক্যান time budget-এ থেমেছে।
+> A `~` prefix means the number is the registry estimate because the folder
+> could not be found (MSIX/WindowsApps, for example). `≥` means the scan hit its
+> time budget.
 
-## ৪.২ অ্যাপ না মুছে শুধু cache পরিষ্কার
+---
+
+## 9. Cleaning caches without uninstalling
 
 ```powershell
-# ১) দেখুন কী কী আছে (কিছুই মোছেনা)
+# 1) see what is there (nothing is deleted)
 python devil_purge.py --clean-cache discord
 
-# ২) নিশ্চিত হয়ে প্রয়োগ করুন
+# 2) apply it
 python devil_purge.py --clean-cache discord --apply
 ```
 
-GUI: **🧹 CLEAN CACHE ONLY (keep the app)** বাটন → ফোল্ডার লিস্ট → টিক দিয়ে
-**CLEAR CACHES**।
+In the GUI: **CLEAN CACHE ONLY (keep the app)** → review the folder list → tick →
+**CLEAR CACHES**.
 
-কী মোছে: `Cache`, `GPUCache`, `Code Cache`, `Crashpad`, `logs`, `tmp` …
-কী মোছেনা: `User Data`, `profiles`, `Local Storage`, `Cookies`, `Login Data`,
-`settings`, `config`, `Documents` … (allow-list ভিত্তিক, তাই ভুল হওয়ার সুযোগ নেই)
+Deleted: `Cache`, `GPUCache`, `Code Cache`, `Crashpad`, `logs`, `tmp` …
+Never deleted: `User Data`, `profiles`, `Local Storage`, `Cookies`,
+`Login Data`, `settings`, `config`, `Documents` … (allow-list based)
 
-মোছার আগে অ্যাপটি **বন্ধ করে** রাখলে সবচেয়ে ভালো — চালু থাকলে কিছু ফাইল
-"in use" হয়ে থাকবে, সেগুলো রিপোর্টে "could not be cleared" হিসেবে দেখাবে।
-
-## ৫. সাধারণ সমস্যা ও সমাধান
-
-| লক্ষণ | কারণ | সমাধান |
-|---|---|---|
-| ডাবল-ক্লিকে cmd উইন্ডো ঝলকিয়ে মিলিয়ে যায় | কোনো exception হয়েছে, কনসোল লুকানো ছিল | লগ দেখুন: `%LOCALAPPDATA%\DevilPurge\logs\devilpurge.log` |
-| `python` চেনে না | PATH-এ নেই | `py -3 devil_purge.py` ব্যবহার করুন, অথবা Python পুনরায় ইনস্টল করে PATH টিক দিন |
-| UI ঝাপসা/ব্লারি | DPI scaling | **আগে থেকেই ঠিক করা আছে** (SetProcessDpiAwareness); তবু হলে Windows Settings → Display → Scale 100% করুন |
-| `UnicodeEncodeError` | কনসোল কোডপেজ | সব subprocess `encoding="utf-8", errors="replace"`; তবু হলে `chcp 65001` |
-| ডাবল-ক্লিকে কিছুই হয় না | কনসোল নেই, তাই কোনো মেসেজ দেখা যায় না | লগ দেখুন: `%LOCALAPPDATA%\DevilPurge\logs\devilpurge.log`; অথবা `python devil_purge.py --console` দিয়ে চালান |
-| কনসোল উইন্ডো এখনো একবার ঝলকায় | ডাবল-ক্লিকে `python.exe` ব্যবহৃত হচ্ছে | `--install-shortcut` চালিয়ে Desktop শর্টকাট (pythonw) ব্যবহার করুন |
-| "already running" | আগের ইনস্ট্যান্স বন্ধ হয়নি | Task Manager → `python.exe` / `pythonw.exe` শেষ করুন (single-instance mutex এটাই আটকায়) |
-| Elevation-এর পর "can't open file" | relative path | **ঠিক করা হয়েছে**: absolute script path + explicit cwd পাঠানো হয় |
-| `PermissionError` ফোল্ডার মোছার সময় | read-only ফাইল | **ঠিক করা হয়েছে**: read-only বিট ক্লিয়ার করে আবার চেষ্টা (`robust_rmtree`) |
-| Windows Defender অ্যাপটি ব্লক করে | unsigned script নিজে UAC চাইছে | PowerShell: `Add-MpPreference -ExclusionPath "C:\Tools\devil_purge_pro"` (শুধু ডেভেলপমেন্টে), অথবা PyInstaller দিয়ে `.exe` বানিয়ে code-sign করুন |
-| অ্যাপ তালিকা খালি | ARP রেজিস্ট্রি পড়া যায়নি | admin হিসেবে চালান; `python -m dp.selfcheck` দেখুন |
-| Unicode/বাংলা নাম ভাঙে | পুরোনো winget | ইনভেন্টরি রেজিস্ট্রি থেকে আসে, তাই সাধারণত সমস্যা হয় না |
+Close the app first when you can. Files that are in use stay locked and are
+reported as "could not be cleared".
 
 ---
 
-## ৬. নিরাপত্তা সংক্রান্ত ৪টি নিয়ম
+## 10. Common problems
 
-1. **প্রথমবার কখনোই `--force` দেবেন না।** এটি ভেন্ডরের নিজের safety prompt বাইপাস করে।
-2. **PROTECTED লেখা অ্যাপ কখনো আনইনস্টল হবে না** — এটাই ডিজাইন (ড্রাইভার/রানটাইম/OS কম্পোনেন্ট)।
-3. বড় কিছু করার আগে নিজে থেকেও একটি restore point নিন:
+| Symptom | Cause | Fix |
+|---|---|---|
+| A cmd window flashes and disappears on double-click | an exception occurred while the console was hidden | check `%LOCALAPPDATA%\DevilPurge\logs\devilpurge.log` |
+| `python` is not recognised | not on PATH | use `py -3 devil_purge.py`, or reinstall Python with PATH ticked |
+| The UI looks blurry | DPI scaling | already handled (`SetProcessDpiAwareness`); otherwise set Display → Scale to 100% |
+| `UnicodeEncodeError` | console code page | every subprocess uses `encoding="utf-8", errors="replace"`; if it persists run `chcp 65001` |
+| Nothing happens on double-click | no console, so no message is visible | read the log, or run `python devil_purge.py --console` |
+| A console still flashes once | double-click used `python.exe` | run `--install-shortcut` and use the Desktop shortcut (pythonw) |
+| "already running" | a previous instance is still open | Task Manager → end `python.exe` / `pythonw.exe` |
+| "can't open file" after elevation | relative path | fixed: an absolute script path and an explicit cwd are passed |
+| `PermissionError` while deleting a folder | read-only files | fixed: the read-only bit is cleared and the delete retried (`robust_rmtree`) |
+| Windows Defender blocks the app | an unsigned script asks for UAC | for development only: `Add-MpPreference -ExclusionPath "C:\Tools\devil_purge_pro"`; for distribution build an exe and sign it |
+| The app list is empty | the ARP registry could not be read | run as administrator, then `python -m dp.selfcheck` |
+
+---
+
+## 11. Four safety rules
+
+1. **Never use `--force` on the first run.** It bypasses the vendor's own safety
+   prompts.
+2. **Anything marked PROTECTED is never uninstalled** — that is by design
+   (drivers, runtimes, OS components).
+3. For anything large, make your own restore point as well:
    ```powershell
    Checkpoint-Computer -Description "before devil purge" -RestorePointType MODIFY_SETTINGS
    ```
-4. রেজিস্ট্রি কী মোছার আগে `.reg` ব্যাকআপ `%LOCALAPPDATA%\DevilPurge\backups\`-এ থাকে — ফিরাতে হলে ফাইলটি ডাবল-ক্লিক করুন।
+4. Registry keys are backed up to `%LOCALAPPDATA%\DevilPurge\backups\` before
+   deletion — double-click a `.reg` file there to restore it.
 
 ---
 
-## ৬.১ সহজ উপায়: রেডিমেড ইনস্টলার
+## 12. The easy path: use the ready-made installer
 
-যদি শুধু ইনস্টল করে ব্যবহার করতে চান — নিজে কিছু বিল্ড না করে:
-`installer\output\DevilPurge-Setup-2.2.4.exe` ডাবল-ক্লিক → Install → শেষ।
+If you only want to use the app, double-click
+`installer\output\DevilPurge-Setup-2.2.4.exe` → Install → done.
 
-নিজে ইনস্টলার বানাতে: **`installer\build_installer.bat`** ডাবল-ক্লিক
-(বিস্তারিত: [`installer/README_INSTALLER.md`](installer/README_INSTALLER.md))।
+To build the installer yourself, double-click
+**`installer\build_installer.bat`** — see
+[`installer/README_INSTALLER.md`](installer/README_INSTALLER.md).
 
-## ৭. PyInstaller দিয়ে `.exe` বানাতে চাইলে
+---
+
+## 13. Building a standalone exe with PyInstaller
 
 ```powershell
 pip install pyinstaller pillow
-pyinstaller --noconfirm --clean --onefile --windowed ^
-  --name DevilPurge --icon Wallpaper.ico ^
-  --add-data "Wallpaper.png;." ^
-  devil_purge.py
+pyinstaller --noconfirm --clean installer\devil_purge.spec
 ```
 
-* `--windowed` মানে কনসোল নেই — তাই লগ ফাইলই একমাত্র ডায়াগনস্টিক (`%LOCALAPPDATA%\DevilPurge\logs`).
-* এক্সিকিউটেবল বিতরণ করলে **code signing** করুন, নাহলে SmartScreen/AV সতর্কতা দেবে।
-* `--onefile` প্রথম চালুতে ২–৪ সেকেন্ড ধীর (unpack) — স্বাভাবিক।
+- The spec sets `console=False`, so the log file is the only diagnostic
+  (`%LOCALAPPDATA%\DevilPurge\logs`)
+- Sign the executable before distributing it, or SmartScreen and antivirus
+  products will warn
+- A onefile build takes 2–4 seconds on first launch while it unpacks — normal
 
 ---
 
-## ৮. এক নজরে
+## 14. Summary
 
 ```powershell
-# ০) একবার: কনসোল-হীন Desktop শর্টকাট
+# once: a console-free Desktop shortcut
 python devil_purge.py --install-shortcut
 
-# ১) যাচাই
+# verify
 python -m dp.selfcheck
 
-# ২) নিরাপদে দেখা
+# look around safely
 python devil_purge.py --demo
 python devil_purge.py --dry-run
 
-# ৩) আসল (admin PowerShell-এ)
+# real run (in an administrator PowerShell)
 python devil_purge.py
 ```
 
-কোনো ধাপে আটকে গেলে **লগ ফাইলটি** পাঠান —
-`%LOCALAPPDATA%\DevilPurge\logs\devilpurge.log`
-(সেখানে প্রতিটি ধাপ, প্রতিটি subprocess কল আর ব্যর্থতার কারণ লেখা থাকে।)
+If you get stuck, send the log file — every step, every subprocess call and the
+reason for every failure is recorded in it.
