@@ -1,0 +1,34 @@
+# ── Python ──────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+env/
+
+# ── Build output (never commit these) ───────────────────
+build/
+dist/
+*.spec.bak
+installer/output/
+installer/build/
+*.exe
+*.msi
+*.pdb
+
+# ── Screenshots that are not referenced anywhere ────────
+docs_screenshot_cache.png
+
+# ── Logs / temp ─────────────────────────────────────────
+*.log
+*.tmp
+DevilPurge_*.txt
+/tmp/
+
+# ── OS noise ────────────────────────────────────────────
+Thumbs.db
+desktop.ini
+.DS_Store
